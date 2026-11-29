@@ -64,7 +64,7 @@ def dictionary_support(row: dict[str, str], target: int) -> bool:
     aot = positions(row.get("aot_stress_positions", ""))
     wikt = positions(row.get("wiktionary_stress_positions", ""))
     return (
-        (target in aot and target in wikt)
+        (aot == {target} and wikt == {target})
         or (aot == {target} and not wikt)
         or (wikt == {target} and not aot)
     )
