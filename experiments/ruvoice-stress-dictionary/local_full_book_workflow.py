@@ -196,7 +196,11 @@ def _require_runtime() -> dict[str, Path]:
     for key in ("audit_scripts",):
         if not paths[key].is_dir():
             raise FileNotFoundError(f"Не найдена папка локального движка RuVoice: {paths[key].name}")
-    for filename in ("full_book_ruvoice_quality.py", "package_ruvoice_import.py"):
+    for filename in (
+        "full_book_ruvoice_quality.py",
+        "package_ruvoice_import.py",
+        "build_book_context_replacements.py",
+    ):
         if not (paths["audit_scripts"] / filename).is_file():
             raise FileNotFoundError(f"Не найден модуль полного аудита: {filename}")
     for key in ("reference_overrides", "reference_replacements"):
@@ -367,6 +371,42 @@ def _run_third_model(paths: dict[str, Path], paired: Path, occurrences: Path, re
         raise RuntimeError("Независимая проверка ударений завершилась ошибкой.\n" + message[-3000:])
 
 
+def _run_context_replacement_builder(
+    paths: dict[str, Path],
+    paired: Path,
+    occurrences: Path,
+    third_model: Path,
+    existing_replacements: Path,
+    output: Path,
+) -> Path:
+    """Create only phrase-scoped book replacements with complete contextual evidence."""
+    audit_scripts = paths["audit_scripts"]
+    if str(audit_scripts) not in sys.path:
+        sys.path.insert(0, str(audit_scripts))
+    import build_book_context_replacements
+
+    argv = [
+        "build_book_context_replacements.py",
+        "--paired-json", str(paired),
+        "--quality-occurrences", str(occurrences),
+        "--third-model-occurrences", str(third_model),
+        "--existing-replacements", str(existing_replacements),
+        "--output-dir", str(output),
+    ]
+    old_argv = sys.argv
+    try:
+        sys.argv = argv
+        result = build_book_context_replacements.main()
+    finally:
+        sys.argv = old_argv
+    if result != 0:
+        raise RuntimeError("Построение безопасных контекстных замен завершилось ошибкой.")
+    rules_path = output / "Book_Auto_Context_Replacements.txt"
+    if not rules_path.is_file():
+        raise RuntimeError("Не создан файл автоматически проверенных контекстных замен.")
+    return rules_path
+
+
 def _merge_replacements(reference: Path, user: Path | None, is_reference: bool, target: Path) -> None:
     lines: list[str] = []
     if is_reference and reference.is_file():
@@ -492,12 +532,26 @@ def process_book(
         if not auto_overrides.is_file():
             raise RuntimeError("Независимая модель не создала список подтверждённых кандидатов.")
 
+        context_replacements_dir = work / "context-replacements"
+        auto_context_replacements = _run_context_replacement_builder(
+            paths,
+            paired,
+            occurrences,
+            third / "Book_Third_Model_AllOccurrences.tsv",
+            book_replacements,
+            context_replacements_dir,
+        )
+        final_book_replacements = work / "book_replacements_final.txt"
+        _merge_replacements(
+            book_replacements, auto_context_replacements, True, final_book_replacements,
+        )
+
         # Always run the whole book a second time with the final reviewed lists, even
         # when the automatically confirmed file is empty. This checks repeatability and
         # regressions for every occurrence, not just whether a list happened to change.
         report(5, "Второй полный проход оригинального RuVoice и контроль исправлений.")
         final_quality = _run_reviewed_second_pass(
-            paths, book, paired, work, private_home, digest, book_replacements,
+            paths, book, paired, work, private_home, digest, final_book_replacements,
             manual_overrides, auto_overrides, paths["context_rules"] if is_reference else None,
         )
         final_replacements = final_quality / "Book_Importable_Replacements.txt"
@@ -517,6 +571,7 @@ def process_book(
             book_path=book, quality_dir=final_quality,
             replacements_path=final_replacements, output=work_archive,
             third_model_dir=third,
+            context_replacements_dir=context_replacements_dir,
         )
         new_count, cumulative_count, previously_seen, archive = _update_private_history(
             private_home, digest, display_name, work_archive,
