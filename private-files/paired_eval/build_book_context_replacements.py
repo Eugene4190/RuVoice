@@ -123,7 +123,7 @@ def _occurrence_evidence(
     base = position(model_row.get("ruvoice_position", ""))
     ruaccent = position(model_row.get("ruaccent_position", ""))
     independent = position(model_row.get("third_model_position", ""))
-    if base is None or ruaccent != target or independent != target:
+    if ruaccent != target or independent != target:
         return None
     if quality_row.get("baseline_status") == "CONTEXTUAL_VARIANT_ACCEPTED":
         return None
@@ -171,6 +171,8 @@ def _phrase_window(
     phrase_tokens = list(WORD_RE.finditer(key))
     target_offset = word_index - first
     if len(phrase_tokens) != token_count or target_offset >= len(phrase_tokens):
+        return None
+    if any(not re.fullmatch(r"[а-яё]+", token.group()) for token in phrase_tokens):
         return None
     target_span = phrase_tokens[target_offset]
     marked = marked_word(target_span.group(), target)
@@ -317,7 +319,7 @@ def build(
         base = position(model_row.get("ruvoice_position", ""))
         target = position(model_row.get("ruaccent_position", ""))
         independent = position(model_row.get("third_model_position", ""))
-        if base is None or target is None or independent != target or base == target:
+        if target is None or independent != target or base == target:
             exclusions["models_do_not_confirm_a_new_stress"] += 1
             continue
         if quality_row.get("baseline_status") == "CONTEXTUAL_VARIANT_ACCEPTED":
