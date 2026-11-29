@@ -171,7 +171,7 @@ def _phrase_window(
     # UploadedEpubPairedEvaluation.kt matches book phrase targets using words separated
     # only by Unicode whitespace. Reject punctuation/hyphens instead of emitting a rule
     # that the production phrase matcher or second-pass guard cannot recognize.
-    if not re.fullmatch(r"[а-яё]+(?:\\s+[а-яё]+)+", key):
+    if not re.fullmatch(r"[а-яё]+(?:\s+[а-яё]+)+", key):
         return None
     phrase_tokens = list(WORD_RE.finditer(key))
     target_offset = word_index - first
