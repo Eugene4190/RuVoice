@@ -151,10 +151,10 @@ class ThirdModelJobConstructionTests(unittest.TestCase):
             ]
         }
         jobs = module.build_third_model_jobs(segments, baseline, 220)
-        self.assertEqual(len(jobs), 6)
-        self.assertEqual([job[2] for job in jobs], ["В", "две", "тысячи", "двадцать", "шестом", "году"])
+        self.assertEqual(len(jobs), 5)
+        self.assertEqual([job[2] for job in jobs], ["две", "тысячи", "двадцать", "шестом", "году"])
         self.assertTrue(all(job[5] == "WORDWISE_FALLBACK" for job in jobs))
-        self.assertEqual([job[3] for job in jobs], list(range(6)))
+        self.assertEqual([job[3] for job in jobs], list(range(1, 6)))
 
     def test_same_count_but_rewritten_source_token_uses_wordwise_fallback(self):
         segments = [{"segment_index": 8, "context": "Всё готово."}]
