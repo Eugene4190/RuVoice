@@ -83,23 +83,21 @@ class ThirdModelWordwiseFallbackTests(unittest.TestCase):
         )
         self.assertTrue(used_fallback)
         self.assertEqual(words, ["Это", "слово'"])
-        self.assertEqual(calls, [["Это", "слово"], ["Это", "слово"]])
+        self.assertEqual(calls, [["Это", "слово"]])
 
-    def test_uses_wordwise_fallback_for_yo_or_combining_accent_spelling_variants(self):
+    def test_treats_yo_e_as_same_lexeme_for_alignment(self):
         calls = []
 
         def predictor(texts, format, batch_size):
             calls.append(list(texts))
-            if len(texts) == 1:
-                return ["Елка' и молоко."]
-            return [word + "'" if word == "ёлка" else word for word in texts]
+            return list(texts)
 
         words, used_fallback = module.align_prediction_or_fallback_wordwise(
             predictor, "ёлка и молоко.", "елка' и молоко.", 8
         )
-        self.assertTrue(used_fallback)
-        self.assertEqual(words, ["ёлка'", "и", "молоко"])
-        self.assertEqual(len(calls), 2)
+        self.assertFalse(used_fallback)
+        self.assertEqual(words, ["елка'", "и", "молоко"])
+        self.assertEqual(calls, [])
 
     def test_rejects_wordwise_prediction_that_changes_spelling(self):
         def predictor(texts, format, batch_size):
