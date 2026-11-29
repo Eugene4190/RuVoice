@@ -400,7 +400,7 @@ def align_prediction_or_fallback_wordwise(
     def spelling_key(value: str) -> str:
         # The model may add apostrophe stress marks or distinguish e/yo, but it
         # must not rewrite the lexical spelling of a production token.
-        return value.lower().replace("'", "").replace("’", "").replace("\\u0301", "").replace("ё", "е")
+        return value.lower().replace("'", "").replace("’", "").replace("\N{COMBINING ACUTE ACCENT}", "").replace("ё", "е")
 
     one_to_one = (
         len(source_words) == len(predicted_words)
