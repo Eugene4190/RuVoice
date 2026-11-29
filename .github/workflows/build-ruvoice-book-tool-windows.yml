@@ -1,25 +1,6 @@
 name: Build RuVoice Book Tool for Windows
 
 on:
-  push:
-    branches:
-      - stress-dictionary-pipeline
-    paths:
-      - ".github/workflows/build-ruvoice-book-tool-windows.yml"
-      - "private-files/paired_eval/UploadedEpubPairedEvaluation.kt"
-      - "private-files/paired_eval/book_context_acceptances.tsv"
-      - "private-files/paired_eval/audit_book_third_model.py"
-      - "private-files/paired_eval/full_book_ruvoice_quality.py"
-      - "private-files/paired_eval/build_book_context_replacements.py"
-      - "private-files/paired_eval/package_ruvoice_import.py"
-      - "private-files/paired_eval/test_build_book_context_replacements.py"
-      - "private-files/paired_eval/test_package_ruvoice_import.py"
-      - "project/ruvoice-1.1.3-stage4.9/tools/data/ruaccent_yo_book_regressions.json"
-      - "experiments/ruvoice-stress-dictionary/local_full_book_workflow.py"
-      - "experiments/ruvoice-stress-dictionary/private_book_server.py"
-      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
-      - "experiments/ruvoice-stress-dictionary/test_private_book_server.py"
-      - "experiments/ruvoice-stress-dictionary/test_local_full_book_workflow.py"
   pull_request:
     branches:
       - main
@@ -29,6 +10,7 @@ on:
       - "private-files/paired_eval/package_ruvoice_import.py"
       - "private-files/paired_eval/test_package_ruvoice_import.py"
       - "private-files/paired_eval/**"
+      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
       - "experiments/ruvoice-stress-dictionary/local_full_book_workflow.py"
       - "experiments/ruvoice-stress-dictionary/private_book_server.py"
   workflow_dispatch:
