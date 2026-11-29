@@ -172,7 +172,23 @@ class BookContextReplacementTests(unittest.TestCase):
             )
             self.assertEqual(result["automatic_context_replacement_rules"], 0)
             self.assertEqual(
-                result["excluded_by_reason"].get("phrase_key_already_exists", 0), 1
+                result["excluded_by_reason"].get("already_covered_by_existing_phrase_rule", 0), 1
+            )
+
+    def test_does_not_bypass_a_conflicting_existing_phrase_rule_with_a_wider_phrase(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = self.run_builder(
+                root,
+                [{"segment": 0, "paragraph": 1}],
+                existing="старый замок стоит = старый з+амок стоит\n",
+            )
+            self.assertEqual(result["automatic_context_replacement_rules"], 0)
+            self.assertGreater(
+                result["excluded_by_reason"].get("conflicting_existing_phrase_rule", 0), 0
+            )
+            self.assertEqual(
+                Path(result["rules_path"]).read_text(encoding="utf-8").count(" = "), 0
             )
 
     def test_allows_ruvoice_unmarked_baseline_when_both_contextual_models_and_dictionary_agree(self):
