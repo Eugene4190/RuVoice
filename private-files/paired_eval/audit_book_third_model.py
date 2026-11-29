@@ -517,6 +517,12 @@ def build_third_model_jobs(
                         "Cannot construct a one-token independent-model fallback for "
                         f"segment={index}, word_index={word_index}, ruvoice_output={word!r}"
                     )
+                key = norm(words[0])
+                if not CYR_RE.fullmatch(key) or len(word_vowels(key)) < 2:
+                    # Full-book third-model coverage is defined over multisyllabic
+                    # Russian production tokens. Do not ask the Russian predictor to
+                    # invent alignments for Latin words, symbols or monosyllables.
+                    continue
                 jobs.append((index, word_index, words[0], word_index, 1, "WORDWISE_FALLBACK"))
     return jobs
 
