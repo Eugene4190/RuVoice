@@ -14,7 +14,9 @@ on:
       - "project/ruvoice-1.1.3-stage4.9/tools/data/ruaccent_yo_book_regressions.json"
       - "experiments/ruvoice-stress-dictionary/local_full_book_workflow.py"
       - "experiments/ruvoice-stress-dictionary/private_book_server.py"
+      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
       - "experiments/ruvoice-stress-dictionary/test_private_book_server.py"
+      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
       - "experiments/ruvoice-stress-dictionary/test_local_full_book_workflow.py"
   pull_request:
     branches:
@@ -52,6 +54,11 @@ jobs:
         run: |
           $epub = Join-Path $env:GITHUB_WORKSPACE "private-files\8.Iskusstvo..epub"
           $requested = "${{ github.event.inputs.run_reference_book }}"
+          $acceptanceFlag = Join-Path $env:GITHUB_WORKSPACE "experiments\\ruvoice-stress-dictionary\\RUN_FULL_REFERENCE_ACCEPTANCE.txt"
+          if (Test-Path -LiteralPath $acceptanceFlag -PathType Leaf) {
+            $flagValue = (Get-Content -LiteralPath $acceptanceFlag -Raw).Trim()
+            if ($flagValue -eq "true") { $requested = "true" }
+          }
           $useReference = "false"
           if ($requested -eq "true") {
             if (-not (Test-Path -LiteralPath $epub -PathType Leaf)) {
