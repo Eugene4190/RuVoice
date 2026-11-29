@@ -151,10 +151,13 @@ class ThirdModelJobConstructionTests(unittest.TestCase):
             ]
         }
         jobs = module.build_third_model_jobs(segments, baseline, 220)
-        self.assertEqual(len(jobs), 5)
-        self.assertEqual([job[2] for job in jobs], ["две", "тысячи", "двадцать", "шестом", "году"])
+        # The Russian stress model is queried only for multisyllabic Russian
+        # output tokens; the one-syllable "две" remains in the production ledger
+        # but is not part of third-model coverage.
+        self.assertEqual(len(jobs), 4)
+        self.assertEqual([job[2] for job in jobs], ["тысячи", "двадцать", "шестом", "году"])
         self.assertTrue(all(job[5] == "WORDWISE_FALLBACK" for job in jobs))
-        self.assertEqual([job[3] for job in jobs], list(range(1, 6)))
+        self.assertEqual([job[3] for job in jobs], [2, 3, 4, 5])
 
     def test_same_count_but_rewritten_source_token_uses_wordwise_fallback(self):
         segments = [{"segment_index": 8, "context": "Всё готово."}]
@@ -162,8 +165,12 @@ class ThirdModelJobConstructionTests(unittest.TestCase):
             8: [{"ruvoice_output": "Всё"}, {"ruvoice_output": "готова"}]
         }
         jobs = module.build_third_model_jobs(segments, baseline, 220)
-        self.assertEqual(len(jobs), 2)
-        self.assertEqual([job[5] for job in jobs], ["WORDWISE_FALLBACK", "WORDWISE_FALLBACK"])
+        # The changed multisyllabic token gets a safe wordwise job; monosyllabic
+        # "Всё" is excluded from third-model stress coverage by design.
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0][2], "готова")
+        self.assertEqual(jobs[0][3], 1)
+        self.assertEqual(jobs[0][5], "WORDWISE_FALLBACK")
 
 
 class ThirdModelFullBookCoverageTests(unittest.TestCase):
