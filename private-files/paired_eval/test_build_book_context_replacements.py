@@ -124,6 +124,18 @@ class BookContextReplacementTests(unittest.TestCase):
                 result["excluded_by_reason"].get("target_word_not_unique_in_paragraph", 0), 0
             )
 
+    def test_rejects_phrase_windows_with_punctuation_between_words(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = self.run_builder(root, [{
+                "segment": 0,
+                "paragraph": 1,
+                "context": "Старый замок — стоит рядом.",
+                "source_paragraph": "Старый замок — стоит рядом.",
+            }])
+            self.assertEqual(result["automatic_context_replacement_rules"], 0)
+            self.assertEqual(Path(result["rules_path"]).read_text(encoding="utf-8").count(" = "), 0)
+
     def test_never_uses_wordwise_fallback_as_contextual_phrase_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
