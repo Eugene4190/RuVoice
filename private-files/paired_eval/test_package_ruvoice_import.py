@@ -71,6 +71,9 @@ class PackageRuVoiceImportTests(unittest.TestCase):
                 "segments": 20,
                 "expected_multisyllabic_occurrences": 150,
                 "aligned_multisyllabic_occurrences": 150 - missing,
+                "contextual_multisyllabic_occurrences": 120,
+                "wordwise_fallback_multisyllabic_occurrences": 30,
+                "contextual_multisyllabic_occurrence_coverage_percent": 80.0,
                 "missing_multisyllabic_occurrences": missing,
                 "multisyllabic_occurrence_coverage_percent": coverage,
                 "all_segments_mode": True,
@@ -150,6 +153,12 @@ class PackageRuVoiceImportTests(unittest.TestCase):
                     100.0,
                 )
                 self.assertEqual(report["third_model_audit"]["confirmed_override_wordforms"], 2)
+                self.assertEqual(report["third_model_audit"]["contextual_multisyllabic_occurrences"], 120)
+                self.assertEqual(report["third_model_audit"]["wordwise_fallback_multisyllabic_occurrences"], 30)
+                self.assertEqual(
+                    report["third_model_audit"]["contextual_multisyllabic_occurrence_coverage_percent"],
+                    80.0,
+                )
                 self.assertIn("не нормативный эталон", report["third_model_audit"]["note"].lower())
 
     def test_package_includes_contextual_replacement_evidence_and_summary(self):
