@@ -79,6 +79,24 @@ private fun phraseOccurrenceCount(phrase: String, text: String): Int {
         .findAll(normalizedText).count()
 }
 
+private fun expectedPhraseTargetHits(
+    segments: List<BookSegment>,
+    targets: List<BookPhraseTarget>,
+): Map<String, Int> {
+    // A source paragraph appears on every production segment split from it. Count
+    // each EPUB paragraph once, then count target-word expectations per phrase.
+    val paragraphs = LinkedHashMap<Pair<String, Int>, String>()
+    for (segment in segments) {
+        paragraphs.putIfAbsent(segment.chapter to segment.paragraph, segment.sourceContext)
+    }
+    val expected = LinkedHashMap<String, Int>()
+    for (target in targets) {
+        val hits = paragraphs.values.sumOf { phraseOccurrenceCount(target.phrase, it) }
+        if (hits > 0) expected[target.phrase] = (expected[target.phrase] ?: 0) + hits
+    }
+    return expected
+}
+
 private fun localName(node: Node): String =
     (node.localName ?: node.nodeName.substringAfter(':')).lowercase(Locale.ROOT)
 
@@ -773,6 +791,26 @@ class UploadedEpubPairedEvaluationTest {
             "сети значений",
             "подсети значений и сети значенийx"
         ) == 0) { "Reviewed phrase matcher must enforce whole-word boundaries" }
+    }
+
+    @Test
+    fun expectedPhraseHitsCountEachSourceParagraphOnceAndEachMarkedTarget() {
+        val segments = listOf(
+            BookSegment("Глава 1", 1, 0, "Старый замок", "Старый замок стоит рядом"),
+            BookSegment("Глава 1", 1, 1, "стоит рядом", "Старый замок стоит рядом"),
+            BookSegment("Глава 1", 2, 0, "Старый замок", "Старый замок стоит рядом"),
+        )
+        val oneTarget = BookPhraseTarget("старый замок стоит", "замок", "зам+ок")
+        check(expectedPhraseTargetHits(segments, listOf(oneTarget)) == mapOf("старый замок стоит" to 2)) {
+            "Expected phrase hits must count two source paragraphs, not three production segments"
+        }
+        val twoTargets = listOf(
+            oneTarget,
+            BookPhraseTarget("старый замок стоит", "старый", "стар+ый"),
+        )
+        check(expectedPhraseTargetHits(segments, twoTargets) == mapOf("старый замок стоит" to 4)) {
+            "Each marked word in a multi-target phrase needs its own checked hit"
+        }
     }
 
     @Test
@@ -1611,6 +1649,14 @@ class UploadedEpubPairedEvaluationTest {
             if (isReferenceBook) {
                 check(reviewedPhraseOverrideHits > 0) {
                     "The reviewed phrase rules for the reference EPUB were not exercised"
+                }
+            }
+            val expectedPhraseHits = expectedPhraseTargetHits(segments, bookPhraseTargets)
+            for ((phrase, expectedHits) in expectedPhraseHits) {
+                val actualHits = phraseTargetHits[phrase] ?: 0
+                check(actualHits == expectedHits) {
+                    "Book phrase replacement was not applied to every target occurrence: phrase=" +
+                        phrase + " expected=" + expectedHits + " actual=" + actualHits
                 }
             }
             println("BOOK_REVIEWED_OVERLAY_GUARD=PASS wordforms=" + reviewedOverrideSeen +
