@@ -221,6 +221,24 @@ class PackageRuVoiceImportTests(unittest.TestCase):
                     context_replacements_dir=context,
                 )
 
+    def test_package_refuses_inconsistent_contextual_and_wordwise_model_totals(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book, quality, replacements = self.make_fixture(root)
+            third = self.make_third_model_fixture(root)
+            summary_path = third / "Book_Third_Model_Summary.json"
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            summary["wordwise_fallback_multisyllabic_occurrences"] = 31
+            summary_path.write_text(json.dumps(summary), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "контекстное/пословное"):
+                package.package(
+                    book_path=book,
+                    quality_dir=quality,
+                    replacements_path=replacements,
+                    output=root / "result.zip",
+                    third_model_dir=third,
+                )
+
     def test_package_refuses_incomplete_third_model_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
