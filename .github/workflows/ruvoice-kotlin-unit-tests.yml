@@ -13,6 +13,10 @@ on:
       - ".github/workflows/ruvoice-kotlin-unit-tests.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ruvoice-kotlin-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
