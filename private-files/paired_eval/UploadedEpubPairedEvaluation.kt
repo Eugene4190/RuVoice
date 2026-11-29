@@ -42,6 +42,7 @@ private data class BookPhraseTarget(
     val phrase: String,
     val sourceWord: String,
     val targetWord: String,
+    val targetWordIndex: Int,
 )
 
 private fun parseBookPhraseTargets(lines: List<String>): List<BookPhraseTarget> {
@@ -58,7 +59,7 @@ private fun parseBookPhraseTargets(lines: List<String>): List<BookPhraseTarget> 
         for (index in sourceWords.indices) {
             val target = targetWords[index]
             if ('+' in target && target.replace("+", "") == sourceWords[index]) {
-                result += BookPhraseTarget(key, sourceWords[index], target)
+                result += BookPhraseTarget(key, sourceWords[index], target, index)
             }
         }
     }
@@ -77,6 +78,24 @@ private fun phraseOccurrenceCount(phrase: String, text: String): Int {
     val whitespaceFlexible = words.joinToString("[\\s\\p{Z}]+") { Regex.escape(it) }
     return Regex("(?<![\\p{L}])$whitespaceFlexible(?![\\p{L}])")
         .findAll(normalizedText).count()
+}
+
+private fun phraseTargetMatchesAtWord(
+    target: BookPhraseTarget,
+    text: String,
+    wordIndex: Int,
+): Boolean {
+    val phraseWords = wordRegex.findAll(target.phrase)
+        .map { plain(it.value).lowercase(Locale.ROOT) }
+        .toList()
+    val contextWords = wordRegex.findAll(text).toList()
+    val start = wordIndex - target.targetWordIndex
+    if (phraseWords.isEmpty() || start < 0 || start + phraseWords.size > contextWords.size) return false
+    if (target.targetWordIndex !in phraseWords.indices) return false
+    if (phraseWords[target.targetWordIndex] != target.sourceWord) return false
+    return phraseWords.indices.all { offset ->
+        plain(contextWords[start + offset].value).lowercase(Locale.ROOT) == phraseWords[offset]
+    }
 }
 
 private fun expectedPhraseTargetHits(
@@ -800,16 +819,31 @@ class UploadedEpubPairedEvaluationTest {
             BookSegment("Глава 1", 1, 1, "стоит рядом", "Старый замок стоит рядом"),
             BookSegment("Глава 1", 2, 0, "Старый замок", "Старый замок стоит рядом"),
         )
-        val oneTarget = BookPhraseTarget("старый замок стоит", "замок", "зам+ок")
+        val oneTarget = BookPhraseTarget("старый замок стоит", "замок", "зам+ок", 1)
         check(expectedPhraseTargetHits(segments, listOf(oneTarget)) == mapOf("старый замок стоит" to 2)) {
             "Expected phrase hits must count two source paragraphs, not three production segments"
         }
         val twoTargets = listOf(
             oneTarget,
-            BookPhraseTarget("старый замок стоит", "старый", "стар+ый"),
+            BookPhraseTarget("старый замок стоит", "старый", "стар+ый", 0),
         )
         check(expectedPhraseTargetHits(segments, twoTargets) == mapOf("старый замок стоит" to 4)) {
             "Each marked word in a multi-target phrase needs its own checked hit"
+        }
+    }
+
+    @Test
+    fun phraseReplacementCanOnlyAuthorizeTheExactTargetTokenInsideThePhrase() {
+        val target = BookPhraseTarget("старый замок стоит", "замок", "зам+ок", 1)
+        val text = "Старый замок стоит рядом, а другой замок далеко"
+        check(phraseTargetMatchesAtWord(target, text, 1)) {
+            "The word inside the exact target phrase must be accepted"
+        }
+        check(!phraseTargetMatchesAtWord(target, text, 6)) {
+            "A later same-word occurrence outside the phrase must not inherit the phrase rule"
+        }
+        check(!phraseTargetMatchesAtWord(target, "Старый замок стоит рядом", 0)) {
+            "The phrase must not authorize the preceding word"
         }
     }
 
@@ -1402,7 +1436,7 @@ class UploadedEpubPairedEvaluationTest {
                     // stress position. Any other changed occurrence must still equal baseline.
                     val phraseTarget = bookPhraseTargets.firstOrNull { target ->
                         target.sourceWord == beforeKey &&
-                            phraseOccurrenceCount(target.phrase, segment.sourceContext) > 0
+                            phraseTargetMatchesAtWord(target, segment.text, reviewIndex)
                     }
                     if (expectedVariant != null) {
                         val expectedPosition = checkNotNull(reviewedVariantPosition(expectedVariant)) {
