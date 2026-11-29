@@ -250,6 +250,55 @@ class ReviewedSecondPassTests(unittest.TestCase):
                 paths, work, paired, work / "final-quality", context_rules,
             )
 
+class BookContextReplacementWorkflowTests(unittest.TestCase):
+    def test_invokes_context_builder_with_original_paired_and_model_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paired = root / "paired.json"
+            paired.write_text(json.dumps({
+                "segment_contexts": [{
+                    "segment_index": 0,
+                    "chapter": "Глава 1",
+                    "paragraph": "1",
+                    "context": "Старый замок стоит рядом.",
+                    "source_paragraph": "Старый замок стоит рядом.",
+                }]
+            }, ensure_ascii=False), encoding="utf-8")
+            quality = root / "quality.tsv"
+            quality.write_text(
+                "segment_index\tword_index\tbaseline_status\taot_stress_positions\twiktionary_stress_positions\n"
+                "0\t1\tRUVOICE_DIFFERS_RUACCENT_AND_BOTH_DICTS_AGREE\t1\t1\n",
+                encoding="utf-8-sig",
+            )
+            third = root / "third.tsv"
+            third.write_text(
+                "segment_index\tword_index\tsource_word\truvoice_position\truaccent_position\tthird_model_position\tprediction_mode\n"
+                "0\t1\tзамок\t0\t1\t1\tCONTEXTUAL_WINDOW\n",
+                encoding="utf-8-sig",
+            )
+            existing = root / "existing.txt"
+            existing.write_text("# no prior rules\n", encoding="utf-8")
+            output = root / "context-rules"
+            audit_scripts = Path(__file__).resolve().parents[2] / "private-files" / "paired_eval"
+
+            rule_file = workflow._run_context_replacement_builder(
+                {"audit_scripts": audit_scripts},
+                paired,
+                quality,
+                third,
+                existing,
+                output,
+            )
+
+            self.assertTrue(rule_file.is_file())
+            self.assertIn(
+                "старый замок стоит = старый зам+ок стоит",
+                rule_file.read_text(encoding="utf-8"),
+            )
+            self.assertTrue((output / "Book_Auto_Context_Replacements_Evidence.tsv").is_file())
+            self.assertTrue((output / "Book_Auto_Context_Replacements_Summary.json").is_file())
+
+
 class ThirdModelWorkerEncodingTests(unittest.TestCase):
     def test_worker_output_is_decoded_as_utf8_on_windows(self):
         with tempfile.TemporaryDirectory() as temp:
