@@ -381,6 +381,30 @@ def require_full_model_occurrence_coverage(
         )
 
 
+def select_spelling_preserving_word_prediction(
+    source_word: str,
+    raw_output: str,
+) -> tuple[str, int]:
+    """Select the unique spelling-preserving token and count unrelated model noise.
+
+    The character model occasionally appends unrelated tokens to a one-word response.
+    A wordwise fallback has no sentence context, so only the unique token matching the
+    original production word is retained; zero or multiple matches remain a hard error.
+    """
+    output_words = WORD_RE.findall(str(raw_output))
+    source_key = norm(source_word)
+    matches = [
+        word for word in output_words
+        if norm(word.replace("'", "").replace("’", "")) == source_key
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            "Third-model word-wise output did not contain exactly one spelling-preserving token: "
+            f"source={source_word!r}, matching={matches!r}, output={str(raw_output)!r}"
+        )
+    return matches[0], max(0, len(output_words) - 1)
+
+
 def align_prediction_or_fallback_wordwise(
     predictor: Any,
     input_text: str,
@@ -428,18 +452,14 @@ def align_prediction_or_fallback_wordwise(
 
     aligned: list[str] = []
     for index, (source_word, raw_output) in enumerate(zip(source_words, fallback)):
-        word_outputs = WORD_RE.findall(str(raw_output))
-        if len(word_outputs) != 1:
-            raise RuntimeError(
-                "Third-model word-wise fallback did not return exactly one token: "
-                f"index={index}, source={source_word!r}, output={str(raw_output)!r}"
+        try:
+            output_word, _noise_count = select_spelling_preserving_word_prediction(
+                source_word, str(raw_output)
             )
-        output_word = word_outputs[0]
-        if norm(output_word.replace("'", "").replace("’", "")) != norm(source_word):
+        except RuntimeError as exc:
             raise RuntimeError(
-                "Third-model word-wise fallback changed spelling: "
-                f"index={index}, source={source_word!r}, output={output_word!r}"
-            )
+                f"Third-model word-wise fallback failed at index={index}: {exc}"
+            ) from exc
         aligned.append(output_word)
     return aligned, True
 
@@ -624,13 +644,17 @@ def main() -> int:
         segment_index, chunk_number, chunk_text, word_offset, expected_count, prediction_mode = job
         input_words = WORD_RE.findall(chunk_text)
         if prediction_mode == "WORDWISE_FALLBACK":
-            predicted_words = WORD_RE.findall(predicted_text)
-            if len(input_words) != 1 or len(predicted_words) != 1:
+            if len(input_words) != 1:
                 raise RuntimeError(
-                    "Independent wordwise fallback returned an unaligned token: "
-                    f"segment={segment_index}, word_index={word_offset}, "
-                    f"input={chunk_text!r}, output={predicted_text!r}"
+                    "Independent wordwise fallback was given more than one source token: "
+                    f"segment={segment_index}, word_index={word_offset}, input={chunk_text!r}"
                 )
+            predicted_word, noise_count = select_spelling_preserving_word_prediction(
+                input_words[0], predicted_text
+            )
+            predicted_words = [predicted_word]
+            if noise_count:
+                counters["wordwise_output_noise_tokens"] += noise_count
             used_wordwise_fallback = True
         else:
             predicted_words, used_wordwise_fallback = align_prediction_or_fallback_wordwise(
