@@ -152,6 +152,66 @@ class PackageRuVoiceImportTests(unittest.TestCase):
                 self.assertEqual(report["third_model_audit"]["confirmed_override_wordforms"], 2)
                 self.assertIn("не нормативный эталон", report["third_model_audit"]["note"].lower())
 
+    def test_package_includes_contextual_replacement_evidence_and_summary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book, quality, replacements = self.make_fixture(root)
+            third = self.make_third_model_fixture(root)
+            context = root / "context-replacements"
+            context.mkdir()
+            (context / "Book_Auto_Context_Replacements_Summary.json").write_text(
+                json.dumps({
+                    "automatic_context_replacement_rules": 1,
+                    "covered_phrase_occurrences": 2,
+                    "excluded_by_reason": {"wordwise_fallback": 3},
+                    "policy": "Only complete contextual phrase evidence.",
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (context / "Book_Auto_Context_Replacements_Evidence.tsv").write_text(
+                "phrase\treplacement\ttarget_word\tmatched_occurrences\n"
+                "старый замок стоит\tстарый зам+ок стоит\tзамок\t2\n",
+                encoding="utf-8",
+            )
+            output = root / "result.zip"
+            result = package.package(
+                book_path=book,
+                quality_dir=quality,
+                replacements_path=replacements,
+                output=output,
+                third_model_dir=third,
+                context_replacements_dir=context,
+            )
+            self.assertEqual(result["replacement_rules"], 1)
+            with zipfile.ZipFile(output) as archive:
+                names = set(archive.namelist())
+                self.assertEqual(len(names), 15)
+                self.assertIn("Context_Replacement_Evidence.tsv", names)
+                self.assertIn("Context_Replacement_Summary.json", names)
+                report = json.loads(archive.read("Book_Quality_Summary.json"))
+                self.assertEqual(report["automatic_context_replacement_rules"], 1)
+                self.assertEqual(report["context_replacement_phrase_occurrences"], 2)
+                self.assertIn("wordwise_fallback", report["context_replacement_exclusions"])
+
+    def test_package_rejects_context_evidence_without_both_report_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book, quality, replacements = self.make_fixture(root)
+            context = root / "context-replacements"
+            context.mkdir()
+            (context / "Book_Auto_Context_Replacements_Summary.json").write_text(
+                json.dumps({"automatic_context_replacement_rules": 0}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(FileNotFoundError, "контекстных"):
+                package.package(
+                    book_path=book,
+                    quality_dir=quality,
+                    replacements_path=replacements,
+                    output=root / "result.zip",
+                    context_replacements_dir=context,
+                )
+
     def test_package_refuses_incomplete_third_model_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
