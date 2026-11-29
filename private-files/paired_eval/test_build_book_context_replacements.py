@@ -81,7 +81,7 @@ class BookContextReplacementTests(unittest.TestCase):
             self.assertEqual(result["automatic_context_replacement_rules"], 1)
             self.assertEqual(result["covered_phrase_occurrences"], 1)
             evidence = Path(result["evidence_path"]).read_text(encoding="utf-8-sig")
-            self.assertIn("ONE_DICTIONARY", evidence) if "ONE_DICTIONARY" in evidence else self.assertIn("зам+ок", evidence)
+            self.assertIn("зам+ок", evidence)
 
     def test_one_rule_covers_every_matching_occurrence_across_paragraphs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -145,6 +145,17 @@ class BookContextReplacementTests(unittest.TestCase):
                 "paragraph": 1,
                 "aot": "0",
                 "wikt": "0",
+            }])
+            self.assertEqual(result["automatic_context_replacement_rules"], 0)
+            self.assertGreater(
+                result["excluded_by_reason"].get("dictionary_does_not_support_target", 0), 0
+            )
+
+    def test_rejects_dictionary_sources_that_both_contain_competing_stress_variants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = self.run_builder(root, [{
+                "segment": 0, "paragraph": 1, "aot": "0,1", "wikt": "0,1",
             }])
             self.assertEqual(result["automatic_context_replacement_rules"], 0)
             self.assertGreater(
