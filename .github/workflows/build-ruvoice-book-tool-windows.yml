@@ -10,13 +10,15 @@ on:
       - "private-files/paired_eval/book_context_acceptances.tsv"
       - "private-files/paired_eval/audit_book_third_model.py"
       - "private-files/paired_eval/full_book_ruvoice_quality.py"
+      - "private-files/paired_eval/build_book_context_replacements.py"
       - "private-files/paired_eval/package_ruvoice_import.py"
+      - "private-files/paired_eval/test_build_book_context_replacements.py"
+      - "private-files/paired_eval/test_package_ruvoice_import.py"
       - "project/ruvoice-1.1.3-stage4.9/tools/data/ruaccent_yo_book_regressions.json"
       - "experiments/ruvoice-stress-dictionary/local_full_book_workflow.py"
       - "experiments/ruvoice-stress-dictionary/private_book_server.py"
       - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
       - "experiments/ruvoice-stress-dictionary/test_private_book_server.py"
-      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
       - "experiments/ruvoice-stress-dictionary/test_local_full_book_workflow.py"
   pull_request:
     branches:
@@ -221,6 +223,7 @@ jobs:
           }
           Copy-Item -LiteralPath (Join-Path $reference "full_book_ruvoice_quality.py") -Destination (Join-Path $auditOut "full_book_ruvoice_quality.py") -Force
           Copy-Item -LiteralPath (Join-Path $reference "package_ruvoice_import.py") -Destination (Join-Path $auditOut "package_ruvoice_import.py") -Force
+          Copy-Item -LiteralPath (Join-Path $reference "build_book_context_replacements.py") -Destination (Join-Path $auditOut "build_book_context_replacements.py") -Force
           Copy-Item -LiteralPath (Join-Path $reference "torch_lite_bridge.py") -Destination (Join-Path $bridgeOut "torch_lite_bridge.py") -Force
 
           $aotRepo = Join-Path $env:RUNNER_TEMP "morph_dict"
@@ -620,7 +623,8 @@ jobs:
                   "Three_Model_Override_Summary.json",
               }
               assert required_third_model.issubset(names), sorted(names)
-              assert len(names) == 13, sorted(names)
+              assert len(names) == 15, sorted(names)
+              assert {"Context_Replacement_Evidence.tsv", "Context_Replacement_Summary.json"}.issubset(names), sorted(names)
               third = json.loads(z.read("Third_Model_Summary.json"))
               assert third["all_segments_mode"] is True, third
               assert third["missing_multisyllabic_occurrences"] == 0, third
