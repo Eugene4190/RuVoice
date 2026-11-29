@@ -85,10 +85,14 @@ private fun phraseTargetMatchesAtWord(
     text: String,
     wordIndex: Int,
 ): Boolean {
-    val phraseWords = wordRegex.findAll(target.phrase)
+    val phraseWords = wordRegex.findAll(target.phrase.replace("+", ""))
         .map { plain(it.value).lowercase(Locale.ROOT) }
         .toList()
-    val contextWords = wordRegex.findAll(text).toList()
+    // Pipeline.plan applies RuVoice replacement rules before splitting and preserves
+    // the "+" stress marker in its planned segment text. Remove only that marker for
+    // lexical phrase matching so "ш+елка и" remains the two-word phrase "шелка и".
+    // The token index is unchanged because the marker is not a spoken token.
+    val contextWords = wordRegex.findAll(text.replace("+", "")).toList()
     val start = wordIndex - target.targetWordIndex
     if (phraseWords.isEmpty() || start < 0 || start + phraseWords.size > contextWords.size) return false
     if (target.targetWordIndex !in phraseWords.indices) return false
@@ -844,6 +848,18 @@ class UploadedEpubPairedEvaluationTest {
         }
         check(!phraseTargetMatchesAtWord(target, "Старый замок стоит рядом", 0)) {
             "The phrase must not authorize the preceding word"
+        }
+    }
+
+    @Test
+    fun phraseTargetMatcherIgnoresProductionStressPlusMarkersWithoutLosingTokenIndex() {
+        val target = BookPhraseTarget("шелка и", "шелка", "шелк+а", 0)
+        val plannedText = "ш+елка и меха, а потом шелка другие"
+        check(phraseTargetMatchesAtWord(target, plannedText, 0)) {
+            "Pipeline.plan stress plus must not split the phrase target token"
+        }
+        check(!phraseTargetMatchesAtWord(target, plannedText, 4)) {
+            "The later identical word outside the phrase must remain unauthorized"
         }
     }
 
