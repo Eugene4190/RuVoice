@@ -178,6 +178,39 @@ def package(
                 f"all_segments_mode={third_model_summary.get('all_segments_mode')}, "
                 f"coverage={coverage}, missing={missing}"
             )
+        expected_multisyllabic = int(
+            third_model_summary.get("expected_multisyllabic_occurrences", -1)
+        )
+        aligned_multisyllabic = int(
+            third_model_summary.get("aligned_multisyllabic_occurrences", -1)
+        )
+        contextual_multisyllabic = int(
+            third_model_summary.get("contextual_multisyllabic_occurrences", -1)
+        )
+        wordwise_fallback_multisyllabic = int(
+            third_model_summary.get("wordwise_fallback_multisyllabic_occurrences", -1)
+        )
+        contextual_coverage = float(
+            third_model_summary.get("contextual_multisyllabic_occurrence_coverage_percent", -1)
+        )
+        expected_contextual_coverage = (
+            round(100 * contextual_multisyllabic / expected_multisyllabic, 4)
+            if expected_multisyllabic > 0 else 100.0
+        )
+        if (
+            min(expected_multisyllabic, aligned_multisyllabic,
+                contextual_multisyllabic, wordwise_fallback_multisyllabic) < 0
+            or contextual_multisyllabic + wordwise_fallback_multisyllabic != aligned_multisyllabic
+            or aligned_multisyllabic != expected_multisyllabic
+            or contextual_coverage != expected_contextual_coverage
+        ):
+            raise ValueError(
+                "Независимый аудит не согласует контекстное/пословное покрытие: "
+                f"expected={expected_multisyllabic}, aligned={aligned_multisyllabic}, "
+                f"contextual={contextual_multisyllabic}, wordwise={wordwise_fallback_multisyllabic}, "
+                f"contextual_coverage={contextual_coverage}"
+            )
+
         required_third_model_reports = {
             "Third_Model_Summary.json": "Book_Third_Model_Summary.json",
             "Third_Model_AllOccurrences.tsv": "Book_Third_Model_AllOccurrences.tsv",
