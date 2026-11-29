@@ -555,7 +555,9 @@ def process_book(
             manual_overrides, auto_overrides, paths["context_rules"] if is_reference else None,
         )
         final_replacements = final_quality / "Book_Importable_Replacements.txt"
-        shutil.copyfile(book_replacements, final_replacements)
+        # Package the exact complete replacement list used by the mandatory second
+        # production pass, including generated phrase-scoped context rules.
+        shutil.copyfile(final_book_replacements, final_replacements)
 
         summary_path = final_quality / "WholeBook_RuVoice_Quality_Summary.json"
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
