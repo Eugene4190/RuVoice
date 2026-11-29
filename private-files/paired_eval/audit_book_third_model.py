@@ -237,6 +237,9 @@ def build_three_model_overrides(
         key = norm(raw_word)
         if not CYR_RE.fullmatch(key) or len(word_vowels(key)) < 2:
             continue
+        if len(row) > 12 and row[12] == "WORDWISE_FALLBACK":
+            excluded["wordwise_fallback_not_contextual_evidence"] += 1
+            continue
         if key in FUNCTION_WORDS:
             excluded["function_word"] += 1
             continue
@@ -393,7 +396,18 @@ def align_prediction_or_fallback_wordwise(
     """
     source_words = WORD_RE.findall(input_text)
     predicted_words = WORD_RE.findall(predicted_text)
-    if len(source_words) == len(predicted_words):
+
+    def spelling_key(value: str) -> str:
+        # The model may add apostrophe stress marks or distinguish e/yo, but it
+        # must not rewrite the lexical spelling of a production token.
+        return value.lower().replace("'", "").replace("’", "").replace("\\u0301", "").replace("ё", "е")
+
+    one_to_one = (
+        len(source_words) == len(predicted_words)
+        and all(spelling_key(source) == spelling_key(predicted)
+                for source, predicted in zip(source_words, predicted_words))
+    )
+    if one_to_one:
         return predicted_words, False
     if not source_words:
         return [], False
@@ -437,7 +451,7 @@ def write_tsv(path: Path, rows: list[list[Any]]) -> None:
         writer.writerow([
             "segment_index", "word_index", "chapter", "paragraph", "source_word",
             "ruvoice_output", "ruvoice_position", "ruaccent_output", "ruaccent_position",
-            "third_model_output", "third_model_position", "context",
+            "third_model_output", "third_model_position", "context", "prediction_mode",
         ])
         writer.writerows(rows)
 
@@ -608,7 +622,7 @@ def main() -> int:
                 baseline.get("ruvoice_output", ""), "" if base_position is None else base_position,
                 combined_word, "" if combined_position is None else combined_position,
                 predicted_word, "" if third_position is None else third_position,
-                context,
+                context, "WORDWISE_FALLBACK" if used_wordwise_fallback else "CONTEXTUAL_WINDOW",
             ])
             aligned_per_segment[segment_index] += 1
             counters["aligned_multisyllabic_occurrences"] += 1
@@ -650,7 +664,24 @@ def main() -> int:
             expected_occurrence_counts[key] += 1
     missing_model_coords = expected_model_coords - actual_coords
     if args.all_segments:
-        require_full_model_occurrence_coverage(expected_model_coords, actual_coords)
+        try:
+            require_full_model_occurrence_coverage(expected_model_coords, actual_coords)
+        except RuntimeError as exc:
+            alignment_diagnostics = {
+                key: counters[key]
+                for key in (
+                    "source_word_missing",
+                    "source_context_alignment_mismatch",
+                    "third_model_rewrote_word",
+                    "production_alignment_missing",
+                    "window_token_count_mismatch",
+                    "wordwise_fallback_windows",
+                )
+                if counters[key]
+            }
+            raise RuntimeError(
+                f"{exc}; alignment_diagnostics={alignment_diagnostics}"
+            ) from exc
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     output_path = args.output_dir / "Book_Third_Model_AllOccurrences.tsv"
