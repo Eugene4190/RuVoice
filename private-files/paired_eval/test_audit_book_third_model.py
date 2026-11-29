@@ -85,6 +85,20 @@ class ThirdModelWordwiseFallbackTests(unittest.TestCase):
         self.assertEqual(words, ["Это", "слово'"])
         self.assertEqual(calls, [["Это", "слово"]])
 
+    def test_selects_the_unique_original_spelling_from_noisy_single_word_output(self):
+        prediction, noise_count = module.select_spelling_preserving_word_prediction(
+            "проверки",
+            "прове'рки Го'нлG Гно'л Фно'вно",
+        )
+        self.assertEqual(prediction, "прове'рки")
+        self.assertEqual(noise_count, 3)
+
+    def test_rejects_noisy_single_word_output_without_the_original_spelling(self):
+        with self.assertRaisesRegex(RuntimeError, "spelling-preserving token"):
+            module.select_spelling_preserving_word_prediction(
+                "проверки", "го'нлG гно'л фно'вно"
+            )
+
     def test_treats_yo_e_as_same_lexeme_for_alignment(self):
         calls = []
 
@@ -103,7 +117,7 @@ class ThirdModelWordwiseFallbackTests(unittest.TestCase):
         def predictor(texts, format, batch_size):
             return ["другое" for _ in texts]
 
-        with self.assertRaisesRegex(RuntimeError, "changed spelling"):
+        with self.assertRaisesRegex(RuntimeError, "spelling-preserving token"):
             module.align_prediction_or_fallback_wordwise(
                 predictor, "Это слово.", "Это совсем другое.", 8
             )
