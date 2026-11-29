@@ -252,6 +252,21 @@ class ReviewedSecondPassTests(unittest.TestCase):
             )
 
 class BookContextReplacementWorkflowTests(unittest.TestCase):
+    def test_packages_the_exact_replacement_list_used_for_the_second_production_pass(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            final_rules = root / "final-rules.txt"
+            final_rules.write_text(
+                "ручное правило = ру+чное правило\n"
+                "старый замок стоит = старый зам+ок стоит\n",
+                encoding="utf-8",
+            )
+            final_quality = root / "final-quality"
+            final_quality.mkdir()
+            staged = workflow._stage_importable_replacements(final_rules, final_quality)
+            self.assertEqual(staged.name, "Book_Importable_Replacements.txt")
+            self.assertEqual(staged.read_text(encoding="utf-8"), final_rules.read_text(encoding="utf-8"))
+
     def test_invokes_context_builder_with_original_paired_and_model_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
