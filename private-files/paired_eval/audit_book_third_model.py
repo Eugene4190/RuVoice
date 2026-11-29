@@ -637,8 +637,11 @@ def main() -> int:
                 predictor, chunk_text, predicted_text, args.batch_size
             )
         if used_wordwise_fallback:
-            counters["window_token_count_mismatch"] += 1
-            counters["wordwise_fallback_windows"] += 1
+            counters["wordwise_fallback_jobs"] += 1
+            if prediction_mode == "WORDWISE_FALLBACK":
+                counters["source_output_tokenization_fallback_jobs"] += 1
+            else:
+                counters["contextual_window_retries"] += 1
         expected_tokens = base_by_segment.get(segment_index, [])
         for local_index, (input_word, predicted_word) in enumerate(zip(input_words, predicted_words)):
             word_index = word_offset + local_index
@@ -739,8 +742,9 @@ def main() -> int:
                     "source_context_alignment_mismatch",
                     "third_model_rewrote_word",
                     "production_alignment_missing",
-                    "window_token_count_mismatch",
-                    "wordwise_fallback_windows",
+                    "wordwise_fallback_jobs",
+                    "source_output_tokenization_fallback_jobs",
+                    "contextual_window_retries",
                 )
                 if counters[key]
             }
@@ -822,16 +826,32 @@ def main() -> int:
             round(100 * len(actual_coords & expected_model_coords) / len(expected_model_coords), 4)
             if expected_model_coords else 100.0
         ),
+        "contextual_multisyllabic_occurrences": sum(
+            1 for row in out_rows if row[12] == "CONTEXTUAL_WINDOW"
+        ),
+        "wordwise_fallback_multisyllabic_occurrences": sum(
+            1 for row in out_rows if row[12] == "WORDWISE_FALLBACK"
+        ),
+        "contextual_multisyllabic_occurrence_coverage_percent": (
+            round(100 * sum(1 for row in out_rows if row[12] == "CONTEXTUAL_WINDOW") /
+                  len(expected_model_coords), 4)
+            if expected_model_coords else 100.0
+        ),
         "third_model_disagreement_occurrences": counters["third_model_disagreement_occurrences"],
         "unique_disagreement_groups": len(mismatch_groups),
         "disagreement_counts": dict(counters),
         "model": "ruaccent-predictor 1.2.0",
         "model_note": (
             "Independent character-level seq2seq model. Its self-reported validation metric is not "
-            "treated as a gold score; use this output only as a third opinion. In default mode, "
-            "inference is limited to complete wordforms with a consistent RUAccent disagreement "
-            "and unambiguous AOT/Wiktionary support; every occurrence of each selected wordform "
-            "is still inferred and alignment-checked. Use --all-segments for an exhaustive research run."
+            "treated as a gold score; use this output only as a third opinion. Contextual predictions "
+            "are used only when the original segment and the production RuVoice token stream align "
+            "one-to-one. If RuVoice has expanded or normalized source tokens, the model is queried "
+            "word-by-word over every actual production token; these rows are explicitly marked "
+            "WORDWISE_FALLBACK and are excluded from automatic corrections because they carry no "
+            "sentence-level context. In default mode, inference is limited to complete wordforms "
+            "with a consistent RUAccent disagreement and unambiguous AOT/Wiktionary support; every "
+            "occurrence of each selected wordform is still inferred and alignment-checked. "
+            "Use --all-segments for an exhaustive research run."
         ),
         "auto_override_summary": auto_summary,
         "confirmed_override_file": str(confirmed_path),
