@@ -362,8 +362,14 @@ def build(
             key, value, target_offset = window
             canonical = key.casefold()
             if canonical in existing:
-                exclusions["phrase_key_already_exists"] += 1
-                continue
+                if existing[canonical].casefold() == value.casefold():
+                    exclusions["already_covered_by_existing_phrase_rule"] += 1
+                else:
+                    exclusions["conflicting_existing_phrase_rule"] += 1
+                # Never evade an existing exact rule by generating a wider overlapping
+                # phrase. It may be intentional or it may conflict with this inference.
+                chosen = {"existing_rule": True}
+                break
             if canonical in conflicts:
                 continue
             if canonical in rules:
