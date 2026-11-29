@@ -444,6 +444,63 @@ def align_prediction_or_fallback_wordwise(
     return aligned, True
 
 
+def strip_stress_markers(value: str) -> str:
+    """Keep the lexical spelling while removing diagnostic stress notation."""
+    return value.replace("+", "").replace("'", "").replace("’", "").replace("\u0301", "")
+
+
+def segment_has_one_to_one_source_alignment(
+    context: str,
+    expected_tokens: list[dict[str, Any]],
+) -> bool:
+    """Whether raw production context tokenizes exactly like the RuVoice output stream."""
+    context_words = WORD_RE.findall(context)
+    if len(context_words) != len(expected_tokens):
+        return False
+    for source, token in zip(context_words, expected_tokens):
+        output_word = strip_stress_markers(str(token.get("ruvoice_output", "")))
+        if not output_word or norm(source) != norm(output_word):
+            return False
+    return True
+
+
+def build_third_model_jobs(
+    segments: list[dict[str, Any]],
+    base_by_segment: dict[int, list[dict[str, Any]]],
+    max_chars: int,
+) -> list[tuple[int, int, str, int, int, str]]:
+    """Create contextual jobs where source/output tokens align; otherwise infer each RuVoice token separately.
+
+    RuVoice can expand numbers, abbreviations and other source forms before accentuation.
+    In those segments the raw EPUB token sequence cannot be mapped one-to-one to the
+    production token ledger. We still run the independent model for every produced
+    multisyllabic token, but mark those predictions as wordwise-only evidence so they
+    can never authorize a context-sensitive automatic dictionary correction.
+    """
+    jobs: list[tuple[int, int, str, int, int, str]] = []
+    for segment in segments:
+        index = int(segment["segment_index"])
+        context = str(segment.get("context", ""))
+        expected_tokens = base_by_segment.get(index, [])
+        if segment_has_one_to_one_source_alignment(context, expected_tokens):
+            word_offset = 0
+            for chunk_number, chunk in enumerate(split_context(context, max_chars)):
+                count = len(WORD_RE.findall(chunk))
+                jobs.append((index, chunk_number, chunk, word_offset, count, "CONTEXTUAL_WINDOW"))
+                word_offset += count
+        else:
+            for word_index, token in enumerate(expected_tokens):
+                word = strip_stress_markers(str(token.get("ruvoice_output", "")))
+                words = WORD_RE.findall(word)
+                if len(words) != 1:
+                    raise RuntimeError(
+                        "Cannot construct a one-token independent-model fallback for "
+                        f"segment={index}, word_index={word_index}, ruvoice_output={word!r}"
+                    )
+                jobs.append((index, word_index, words[0], word_index, 1, "WORDWISE_FALLBACK"))
+    return jobs
+
+
 def write_tsv(path: Path, rows: list[list[Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
@@ -523,19 +580,11 @@ def main() -> int:
             if int(row["segment_index"]) in selected_segment_ids
         ]
 
-    jobs: list[tuple[int, int, str, int, int]] = []
-    # tuple: (segment index, chunk number, chunk text, global word offset, count)
-    expected_segment_count = 0
-    for seg in segments:
-        index = int(seg["segment_index"])
-        context = str(seg.get("context", ""))
-        chunks = split_context(context, args.max_chars)
-        word_offset = 0
-        for chunk_number, chunk in enumerate(chunks):
-            count = len(WORD_RE.findall(chunk))
-            jobs.append((index, chunk_number, chunk, word_offset, count))
-            word_offset += count
-        expected_segment_count += len(base_by_segment.get(index, []))
+    jobs = build_third_model_jobs(segments, base_by_segment, args.max_chars)
+    # tuple: (segment index, chunk number, model input, global word offset, count, prediction mode)
+    expected_segment_count = sum(
+        len(base_by_segment.get(int(seg["segment_index"]), [])) for seg in segments
+    )
 
     predictions: list[str] = []
     predictor = None
@@ -572,11 +621,21 @@ def main() -> int:
     aligned_per_segment: Counter[int] = Counter()
     input_word_offset_per_segment: Counter[int] = Counter()
     for job, predicted_text in zip(jobs, predictions):
-        segment_index, chunk_number, chunk_text, word_offset, expected_count = job
+        segment_index, chunk_number, chunk_text, word_offset, expected_count, prediction_mode = job
         input_words = WORD_RE.findall(chunk_text)
-        predicted_words, used_wordwise_fallback = align_prediction_or_fallback_wordwise(
-            predictor, chunk_text, predicted_text, args.batch_size
-        )
+        if prediction_mode == "WORDWISE_FALLBACK":
+            predicted_words = WORD_RE.findall(predicted_text)
+            if len(input_words) != 1 or len(predicted_words) != 1:
+                raise RuntimeError(
+                    "Independent wordwise fallback returned an unaligned token: "
+                    f"segment={segment_index}, word_index={word_offset}, "
+                    f"input={chunk_text!r}, output={predicted_text!r}"
+                )
+            used_wordwise_fallback = True
+        else:
+            predicted_words, used_wordwise_fallback = align_prediction_or_fallback_wordwise(
+                predictor, chunk_text, predicted_text, args.batch_size
+            )
         if used_wordwise_fallback:
             counters["window_token_count_mismatch"] += 1
             counters["wordwise_fallback_windows"] += 1
@@ -589,6 +648,12 @@ def main() -> int:
             baseline = expected_tokens[word_index]
             source_word = str(baseline.get("source_word") or "")
             if source_word in {"", "null"}:
+                # Pipeline.accent can expand the source into several spoken tokens.
+                # In that case the production token ledger is authoritative for the
+                # model comparison; keep the original full source context alongside it.
+                source_word = strip_stress_markers(str(baseline.get("ruvoice_output", "")))
+                counters["source_word_fallback_to_ruvoice_output"] += 1
+            if not source_word:
                 counters["source_word_missing"] += 1
                 continue
             if norm(input_word) != norm(source_word):
@@ -741,6 +806,8 @@ def main() -> int:
         "all_book_segments": len(all_segments),
         "segments": len(segments),
         "windows": len(jobs),
+        "contextual_model_windows": sum(1 for job in jobs if job[5] == "CONTEXTUAL_WINDOW"),
+        "wordwise_fallback_tokens": sum(1 for job in jobs if job[5] == "WORDWISE_FALLBACK"),
         "expected_production_tokens_in_inferred_segments": expected_segment_count,
         "candidate_selection": candidate_summary,
         "candidate_occurrence_coverage": (
