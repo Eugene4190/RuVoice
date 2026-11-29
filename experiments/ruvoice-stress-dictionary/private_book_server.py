@@ -203,9 +203,20 @@ class Server(ThreadingHTTPServer):
                 error=str(exc) or exc.__class__.__name__,
             )
         finally:
-            upload.unlink(missing_ok=True)
-            if replacement_upload is not None:
-                replacement_upload.unlink(missing_ok=True)
+            cleanup_errors = []
+            for temporary in (upload, replacement_upload):
+                if temporary is not None:
+                    try:
+                        temporary.unlink(missing_ok=True)
+                    except OSError as cleanup_error:
+                        cleanup_errors.append(f"{temporary.name}: {cleanup_error}")
+            if cleanup_errors:
+                self.update_job(
+                    job_id,
+                    status="failed",
+                    message="Не удалось полностью удалить временные файлы загрузки.",
+                    error="; ".join(cleanup_errors),
+                )
             with self.jobs_lock:
                 if self.active_job_id == job_id:
                     self.active_job_id = None
