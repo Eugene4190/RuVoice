@@ -305,6 +305,19 @@ class ThreeModelOverrideTests(unittest.TestCase):
         self.assertEqual(confirmed, [])
         self.assertEqual(oov, [])
         self.assertEqual(summary["excluded_by_reason"]["contextual_exception"], 1)
+    def test_wordwise_fallback_is_coverage_only_not_contextual_correction_evidence(self):
+        rows = [self.row(segment=0, index=0), self.row(segment=1, index=0)]
+        rows[0].append("WORDWISE_FALLBACK")
+        rows[1].append("WORDWISE_FALLBACK")
+        quality = {(0, 0): self.quality("1", "1"), (1, 0): self.quality("1", "1")}
+        confirmed, oov, evidence, summary = module.build_three_model_overrides(rows, quality, set())
+        self.assertEqual(confirmed, [])
+        self.assertEqual(oov, [])
+        self.assertEqual(evidence, [])
+        self.assertEqual(
+            summary["excluded_by_reason"]["wordwise_fallback_not_contextual_evidence"], 2
+        )
+
 
     def test_existing_manual_override_is_not_duplicated(self):
         rows = [self.row(segment=0, index=0), self.row(segment=1, index=0)]
