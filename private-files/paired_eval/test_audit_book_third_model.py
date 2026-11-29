@@ -145,7 +145,7 @@ class ThirdModelJobConstructionTests(unittest.TestCase):
     def test_same_count_but_rewritten_source_token_uses_wordwise_fallback(self):
         segments = [{"segment_index": 8, "context": "Всё готово."}]
         baseline = {
-            8: [{"ruvoice_output": "Всё"}, {"ruvoice_output": "готово"}]
+            8: [{"ruvoice_output": "Всё"}, {"ruvoice_output": "готова"}]
         }
         jobs = module.build_third_model_jobs(segments, baseline, 220)
         self.assertEqual(len(jobs), 2)
