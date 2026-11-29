@@ -1,6 +1,11 @@
 name: Build RuVoice Book Tool for Windows
 
 on:
+  push:
+    branches:
+      - stress-dictionary-pipeline
+    paths:
+      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
   pull_request:
     branches:
       - main
@@ -10,7 +15,6 @@ on:
       - "private-files/paired_eval/package_ruvoice_import.py"
       - "private-files/paired_eval/test_package_ruvoice_import.py"
       - "private-files/paired_eval/**"
-      - "experiments/ruvoice-stress-dictionary/RUN_FULL_REFERENCE_ACCEPTANCE.txt"
       - "experiments/ruvoice-stress-dictionary/local_full_book_workflow.py"
       - "experiments/ruvoice-stress-dictionary/private_book_server.py"
   workflow_dispatch:
@@ -42,7 +46,7 @@ jobs:
         run: |
           $epub = Join-Path $env:GITHUB_WORKSPACE "private-files\8.Iskusstvo..epub"
           $requested = "${{ github.event.inputs.run_reference_book }}"
-          $acceptanceFlag = Join-Path $env:GITHUB_WORKSPACE "experiments\\ruvoice-stress-dictionary\\RUN_FULL_REFERENCE_ACCEPTANCE.txt"
+          $acceptanceFlag = Join-Path $env:GITHUB_WORKSPACE "experiments\ruvoice-stress-dictionary\RUN_FULL_REFERENCE_ACCEPTANCE.txt"
           if (Test-Path -LiteralPath $acceptanceFlag -PathType Leaf) {
             $flagValue = (Get-Content -LiteralPath $acceptanceFlag -Raw).Trim()
             if ($flagValue -eq "true") { $requested = "true" }
