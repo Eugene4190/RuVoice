@@ -116,6 +116,7 @@ def package(
     replacements_path: Path,
     output: Path,
     third_model_dir: Path | None = None,
+    context_replacements_dir: Path | None = None,
 ) -> dict[str, Any]:
     summary_path = quality_dir / "WholeBook_RuVoice_Quality_Summary.json"
     stress_path = quality_dir / "Book_Importable_Stress_Overrides.txt"
@@ -210,6 +211,33 @@ def package(
             ),
         }
 
+    context_replacement_files: dict[str, Path] = {}
+    if context_replacements_dir is not None:
+        context_dir = Path(context_replacements_dir)
+        context_summary_path = context_dir / "Book_Auto_Context_Replacements_Summary.json"
+        context_evidence_path = context_dir / "Book_Auto_Context_Replacements_Evidence.tsv"
+        if not context_summary_path.is_file() or not context_evidence_path.is_file():
+            raise FileNotFoundError("Не найден полный отчёт автоматических контекстных правил.")
+        context_summary = json.loads(context_summary_path.read_text(encoding="utf-8"))
+        context_rule_count = int(context_summary.get("automatic_context_replacement_rules", -1))
+        if context_rule_count < 0:
+            raise ValueError("Отчёт контекстных правил не содержит корректного количества правил.")
+        replacement_entries = parse_replacement_list(replacements_path)
+        if context_rule_count > len(replacement_entries):
+            raise ValueError(
+                "Количество автоматически созданных контекстных правил превышает число правил в итоговом списке."
+            )
+        summary["automatic_context_replacement_rules"] = context_rule_count
+        summary["context_replacement_phrase_occurrences"] = int(
+            context_summary.get("covered_phrase_occurrences", 0)
+        )
+        summary["context_replacement_exclusions"] = context_summary.get("excluded_by_reason", {})
+        summary["context_replacement_policy"] = context_summary.get("policy", "")
+        context_replacement_files = {
+            "Context_Replacement_Summary.json": context_summary_path,
+            "Context_Replacement_Evidence.tsv": context_evidence_path,
+        }
+
     prefix = f"{safe_stem(book_name)}_{book_sha[:8]}"
     stress_name = f"{prefix}_Stress.txt"
     replacements_name = f"{prefix}_Replacements.txt"
@@ -255,10 +283,13 @@ def package(
         archive.write(unique_path, "WholeBook_RuVoice_UniqueWords.tsv")
         for archive_name, source_path in third_model_files.items():
             archive.write(source_path, archive_name)
+        for archive_name, source_path in context_replacement_files.items():
+            archive.write(source_path, archive_name)
     zip_members = [
         stress_name, replacements_name, "IMPORT.txt", "Book_Quality_Summary.json",
         "WholeBook_RuVoice_AllOccurrences.tsv", "WholeBook_RuVoice_UniqueWords.tsv",
         *third_model_files.keys(),
+        *context_replacement_files.keys(),
     ]
     return {
         "output": str(output),
