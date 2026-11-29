@@ -8,6 +8,10 @@ on:
       - "private-files/paired_eval/**"
   workflow_dispatch:
 
+concurrency:
+  group: ruvoice-python-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
