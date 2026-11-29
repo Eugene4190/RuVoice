@@ -209,11 +209,15 @@ class PrivateUploadFormTests(unittest.TestCase):
                 self.assertFalse(seen["replacement"].exists())
                 link = re.search(r'href="(/download/[^"]+)"', result_page)
                 self.assertIsNotNone(link)
-                status, headers, payload = get_response(server.server_port, link.group(1))
-                self.assertEqual(status, 200)
-                self.assertEqual(headers.get("Content-Type"), "application/zip")
-                with zipfile.ZipFile(__import__("io").BytesIO(payload.encode("latin1"))) as archive:
+                download_conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+                download_conn.request("GET", link.group(1))
+                downloaded = download_conn.getresponse()
+                payload = downloaded.read()
+                self.assertEqual(downloaded.status, 200)
+                self.assertEqual(downloaded.getheader("Content-Type"), "application/zip")
+                with zipfile.ZipFile(__import__("io").BytesIO(payload)) as archive:
                     self.assertIn("IMPORT.txt", archive.namelist())
+                download_conn.close()
                 if os.name == "posix":
                     self.assertEqual(home.stat().st_mode & 0o777, 0o700)
                     self.assertEqual((home / "incoming").stat().st_mode & 0o777, 0o700)
