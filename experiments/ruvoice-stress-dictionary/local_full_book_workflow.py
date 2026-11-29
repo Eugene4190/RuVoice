@@ -343,6 +343,13 @@ def _run_reviewed_second_pass(
     _run_quality_module(paths, work, paired, final_quality, context_rules)
     return final_quality
 
+def _stage_importable_replacements(final_book_replacements: Path, final_quality: Path) -> Path:
+    """Stage the exact replacement list used by the final production pass for packaging."""
+    target = Path(final_quality) / "Book_Importable_Replacements.txt"
+    shutil.copyfile(final_book_replacements, target)
+    return target
+
+
 def _run_third_model(paths: dict[str, Path], paired: Path, occurrences: Path, reviewed: Path, output: Path) -> None:
     command = [
         str(paths["third_model"]),
@@ -554,10 +561,7 @@ def process_book(
             paths, book, paired, work, private_home, digest, final_book_replacements,
             manual_overrides, auto_overrides, paths["context_rules"] if is_reference else None,
         )
-        final_replacements = final_quality / "Book_Importable_Replacements.txt"
-        # Package the exact complete replacement list used by the mandatory second
-        # production pass, including generated phrase-scoped context rules.
-        shutil.copyfile(final_book_replacements, final_replacements)
+        final_replacements = _stage_importable_replacements(final_book_replacements, final_quality)
 
         summary_path = final_quality / "WholeBook_RuVoice_Quality_Summary.json"
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
