@@ -858,7 +858,7 @@ class UploadedEpubPairedEvaluationTest {
         check(phraseTargetMatchesAtWord(target, plannedText, 0)) {
             "Pipeline.plan stress plus must not split the phrase target token"
         }
-        check(!phraseTargetMatchesAtWord(target, plannedText, 4)) {
+        check(!phraseTargetMatchesAtWord(target, plannedText, 5)) {
             "The later identical word outside the phrase must remain unauthorized"
         }
     }
