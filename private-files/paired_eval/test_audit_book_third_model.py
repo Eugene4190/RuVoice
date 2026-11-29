@@ -109,6 +109,49 @@ class ThirdModelWordwiseFallbackTests(unittest.TestCase):
             )
 
 
+class ThirdModelJobConstructionTests(unittest.TestCase):
+    def test_keeps_contextual_model_input_when_source_and_production_tokens_align(self):
+        segments = [{"segment_index": 0, "context": "Это простое предложение."}]
+        baseline = {
+            0: [
+                {"ruvoice_output": "Это"},
+                {"ruvoice_output": "простое"},
+                {"ruvoice_output": "предложе\u0301ние"},
+            ]
+        }
+        jobs = module.build_third_model_jobs(segments, baseline, 220)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0][2], "Это простое предложение.")
+        self.assertEqual(jobs[0][5], "CONTEXTUAL_WINDOW")
+
+    def test_expanded_production_tokens_get_wordwise_jobs_and_are_explicitly_marked(self):
+        segments = [{"segment_index": 3, "context": "В 2026 году."}]
+        baseline = {
+            3: [
+                {"ruvoice_output": "В"},
+                {"ruvoice_output": "две́"},
+                {"ruvoice_output": "ты́сячи"},
+                {"ruvoice_output": "двадцать"},
+                {"ruvoice_output": "шесто́м"},
+                {"ruvoice_output": "году́"},
+            ]
+        }
+        jobs = module.build_third_model_jobs(segments, baseline, 220)
+        self.assertEqual(len(jobs), 6)
+        self.assertEqual([job[2] for job in jobs], ["В", "две", "тысячи", "двадцать", "шестом", "году"])
+        self.assertTrue(all(job[5] == "WORDWISE_FALLBACK" for job in jobs))
+        self.assertEqual([job[3] for job in jobs], list(range(6)))
+
+    def test_same_count_but_rewritten_source_token_uses_wordwise_fallback(self):
+        segments = [{"segment_index": 8, "context": "Всё готово."}]
+        baseline = {
+            8: [{"ruvoice_output": "Всё"}, {"ruvoice_output": "готово"}]
+        }
+        jobs = module.build_third_model_jobs(segments, baseline, 220)
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual([job[5] for job in jobs], ["WORDWISE_FALLBACK", "WORDWISE_FALLBACK"])
+
+
 class ThirdModelFullBookCoverageTests(unittest.TestCase):
     def test_accepts_complete_multisyllabic_occurrence_alignment(self):
         expected = {(0, 1), (0, 2), (4, 0)}
