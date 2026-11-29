@@ -15,7 +15,7 @@ import threading
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from book_tool_paths import resolve_app_paths
 
@@ -437,8 +437,23 @@ def _update_private_history(private_home: Path, book_sha: str, book_name: str, a
     )
 
 
-def process_book(book: Path, *, private_home: Path, book_name: str | None = None,
-                 replacements: Path | None = None) -> dict[str, Any]:
+def process_book(
+    book: Path,
+    *,
+    private_home: Path,
+    book_name: str | None = None,
+    replacements: Path | None = None,
+    progress: Callable[[int, int, str], None] | None = None,
+) -> dict[str, Any]:
+    def report(step: int, message: str) -> None:
+        if progress is not None:
+            try:
+                progress(step, 6, message)
+            except Exception:
+                # UI reporting must never interrupt the production pronunciation pipeline.
+                pass
+
+    report(1, "Проверка EPUB и ресурсов оригинального движка.")
     book = Path(book).resolve()
     display_name = Path(book_name or book.name).name
     if not book.is_file() or book.suffix.lower() != ".epub":
@@ -461,14 +476,17 @@ def process_book(book: Path, *, private_home: Path, book_name: str | None = None
         _merge_replacements(paths["reference_replacements"], replacements, is_reference, book_replacements)
 
         paired = work / "paired.json"
+        report(2, "Первый полный проход оригинального RuVoice по книге.")
         _run_java(paths, book, paired, work, private_home, digest, book_replacements, manual_overrides)
 
         first_quality = work / "first-quality"
+        report(3, "Проверка всех словоупотреблений и построение контекстного реестра.")
         _run_quality_module(paths, work, paired, first_quality, paths["context_rules"] if is_reference else None)
         occurrences = first_quality / "WholeBook_RuVoice_AllOccurrences.tsv"
         if not occurrences.is_file():
             raise RuntimeError("Не создан полный реестр словоупотреблений первой проверки.")
         third = work / "third-model"
+        report(4, "Независимая модель проверяет все фрагменты книги.")
         _run_third_model(paths, paired, occurrences, manual_overrides, third)
         auto_overrides = third / "Book_Three_Model_Confirmed_Overrides.txt"
         if not auto_overrides.is_file():
@@ -477,6 +495,7 @@ def process_book(book: Path, *, private_home: Path, book_name: str | None = None
         # Always run the whole book a second time with the final reviewed lists, even
         # when the automatically confirmed file is empty. This checks repeatability and
         # regressions for every occurrence, not just whether a list happened to change.
+        report(5, "Второй полный проход оригинального RuVoice и контроль исправлений.")
         final_quality = _run_reviewed_second_pass(
             paths, book, paired, work, private_home, digest, book_replacements,
             manual_overrides, auto_overrides, paths["context_rules"] if is_reference else None,
@@ -491,6 +510,7 @@ def process_book(book: Path, *, private_home: Path, book_name: str | None = None
         if summary.get("tokens_from_ruvoice") != summary.get("occurrences_in_quality_ledger"):
             raise RuntimeError("Число проверенных записей не совпадает с числом токенов RuVoice.")
 
+        report(6, "Проверка итогового реестра и сборка ZIP для импорта.")
         import package_ruvoice_import
         work_archive = work / f"{safe_stem(display_name)}_{digest[:8]}_RuVoice.zip"
         package_result = package_ruvoice_import.package(
